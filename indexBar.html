@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NivelBar">
+<title>NivelBar · Medidor de botellas</title>
+<style>
+  :root{
+    --bg:#0b0d10; --panel:rgba(14,17,22,.92); --line:rgba(255,255,255,.10);
+    --txt:#e9edf2; --muted:#8b95a3; --auto:#39ff14; --manual:#ff9f1a; --guide:#4dd0ff;
+    --danger:#ff4d5e; --r:14px;
+    --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+    --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;
+    -webkit-user-select:none;user-select:none;overscroll-behavior:none}
+  button,select,input{font:inherit;color:inherit}
+  #video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+  #overlay{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+
+  /* ---------- barra superior ---------- */
+  #topbar{position:fixed;left:0;right:0;top:0;z-index:10;
+    padding:calc(var(--sat) + 8px) calc(var(--sar) + 8px) 8px calc(var(--sal) + 8px);
+    background:linear-gradient(var(--panel),rgba(14,17,22,.75));border-bottom:1px solid var(--line);
+    display:flex;flex-direction:column;gap:6px}
+  .row{display:flex;gap:6px;align-items:stretch}
+  .seg{display:flex;flex:1;background:#151a21;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;min-width:0}
+  .seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--muted);
+    font-weight:600;font-size:14px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .seg button.on{background:#e9edf2;color:#0b0d10}
+  .icon-btn{min-width:46px;min-height:46px;border-radius:12px;border:1px solid var(--line);
+    background:#151a21;font-size:20px;display:flex;align-items:center;justify-content:center}
+  .icon-btn.on{background:#ffe066;color:#111;border-color:#ffe066}
+  .icon-btn:disabled{opacity:.35}
+
+  #status{position:fixed;z-index:11;left:50%;transform:translateX(-50%);
+    font-size:11px;padding:4px 10px;border-radius:99px;background:rgba(0,0,0,.6);color:var(--muted);
+    border:1px solid var(--line);pointer-events:none;white-space:nowrap}
+  #status b{color:var(--txt)}
+
+  /* ---------- panel inferior ---------- */
+  #panel{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);
+    border-top:1px solid var(--line);
+    padding:10px calc(var(--sar) + 10px) calc(var(--sab) + 10px) calc(var(--sal) + 10px);
+    display:flex;flex-direction:column;gap:8px}
+  #slotTabs{display:flex;gap:6px}
+  #slotTabs:empty{display:none}
+  #slotTabs button{flex:1;min-height:36px;border-radius:10px;border:1px solid var(--line);background:#151a21;
+    font-size:13px;font-weight:600;color:var(--muted)}
+  #slotTabs button.on{border-color:#fff;color:#fff}
+  .readout{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;align-items:center}
+  #pct{grid-row:span 2;font-size:64px;line-height:.95;font-weight:800;letter-spacing:-2px;
+    font-variant-numeric:tabular-nums;color:var(--auto);min-width:3.2ch}
+  #pct.manual{color:var(--manual)}
+  #pct small{font-size:28px;letter-spacing:0;margin-left:2px}
+  #vol{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  #bot{font-size:20px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+  #bot b{color:var(--txt)}
+  #brandRow{display:flex;gap:6px;align-items:center}
+  #brandBtn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#151a21;font-weight:600;white-space:nowrap}
+  #brandBtn:disabled{opacity:.5}
+  #brandSel{flex:1;min-width:0;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#151a21;padding:0 10px;font-size:14px}
+  .actions{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px}
+  .actions button{min-height:56px;border-radius:14px;border:1px solid var(--line);font-weight:800;font-size:16px;background:#151a21}
+  #autoBtn.manual{background:var(--manual);color:#111;border-color:var(--manual)}
+  #saveBtn{background:var(--auto);color:#0b0d10;border-color:var(--auto)}
+  #saveBtn:active{transform:scale(.98)}
+  .hint{font-size:11px;color:var(--muted);text-align:center;margin-top:-2px}
+
+  /* horizontal: panel a la derecha */
+  @media (orientation:landscape) and (max-height:600px){
+    #topbar{right:300px;flex-direction:row;flex-wrap:wrap;padding-top:calc(var(--sat) + 6px)}
+    #topbar .row{flex:1 1 45%}
+    .seg button{min-height:34px;font-size:13px}
+    .icon-btn{min-width:40px;min-height:40px}
+    #panel{left:auto;top:0;width:300px;border-top:0;border-left:1px solid var(--line);
+      padding-top:calc(var(--sat) + 10px);justify-content:flex-end;overflow-y:auto}
+    #pct{font-size:52px}
+    #vol{font-size:22px}
+  }
+
+  /* ---------- hojas (lista / ajustes) ---------- */
+  .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+  .sheet[hidden]{display:none}
+  .sheet .box{width:100%;max-width:640px;max-height:82%;background:#11151b;border:1px solid var(--line);
+    border-radius:20px 20px 0 0;padding:14px 14px calc(var(--sab) + 14px);display:flex;flex-direction:column;gap:10px}
+  .sheet h2{margin:0;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+  .sheet .close{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#1a2029;font-size:18px}
+  #recList{overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:6px;-webkit-user-select:text;user-select:text}
+  .rec{display:grid;grid-template-columns:1fr auto auto;gap:4px 10px;align-items:center;background:#171c24;border-radius:12px;padding:10px 12px;font-size:14px}
+  .rec .t{color:var(--muted);font-size:12px}
+  .rec .v{font-weight:800;font-size:18px;text-align:right;font-variant-numeric:tabular-nums}
+  .rec .del{border:0;background:transparent;color:var(--danger);font-size:18px;min-width:36px;min-height:36px}
+  .empty{color:var(--muted);text-align:center;padding:24px 0}
+  .sheet .btns{display:flex;gap:8px}
+  .sheet .btns button{flex:1;min-height:52px;border-radius:14px;border:1px solid var(--line);background:#1a2029;font-weight:700}
+  .sheet .btns .primary{background:var(--auto);color:#0b0d10;border-color:var(--auto)}
+  .sheet .btns .danger{color:var(--danger)}
+  .set{display:flex;flex-direction:column;gap:6px;background:#171c24;border-radius:12px;padding:12px}
+  .set label{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+  .set label span{color:var(--muted);font-weight:500}
+  .set input[type=range]{width:100%;accent-color:var(--auto)}
+  .set.check{flex-direction:row;justify-content:space-between;align-items:center}
+  .set.check input{width:24px;height:24px;accent-color:var(--auto)}
+  .set p{margin:0;font-size:12px;color:var(--muted)}
+
+  /* ---------- arranque / avisos ---------- */
+  #start{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+  #start[hidden]{display:none}
+  #start h1{margin:0;font-size:28px}
+  #start p{margin:0;color:var(--muted);max-width:420px;line-height:1.45}
+  #start button{min-height:60px;padding:0 28px;border-radius:16px;border:0;background:var(--auto);color:#0b0d10;font-weight:800;font-size:18px}
+  #startErr{color:var(--danger)!important}
+  #toast{position:fixed;z-index:50;left:50%;bottom:45%;transform:translate(-50%,20px);opacity:0;
+    background:#e9edf2;color:#0b0d10;padding:12px 18px;border-radius:14px;font-weight:700;font-size:15px;
+    transition:all .25s;pointer-events:none;max-width:86%;text-align:center}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<video id="video" playsinline muted autoplay></video>
+<canvas id="overlay"></canvas>
+
+<header id="topbar">
+  <div class="row">
+    <div class="seg" id="formatSeg">
+      <button data-v="700" class="on">70 cl</button>
+      <button data-v="1000">1 L</button>
+      <button data-v="750">75 cl</button>
+    </div>
+    <button class="icon-btn" id="torchBtn" title="Linterna" aria-label="Linterna">🔦</button>
+  </div>
+  <div class="row">
+    <div class="seg" id="shapeSeg" style="flex:2.2">
+      <button data-v="recta" class="on">Recta</button>
+      <button data-v="conica">Cuello largo</button>
+    </div>
+    <div class="seg" id="slotSeg" title="Botellas a la vez">
+      <button data-v="1" class="on">1</button>
+      <button data-v="2">2</button>
+      <button data-v="3">3</button>
+    </div>
+    <button class="icon-btn" id="setBtn" title="Ajustes" aria-label="Ajustes">⚙️</button>
+  </div>
+</header>
+
+<div id="status">Cargando motor de visión…</div>
+
+<section id="panel">
+  <div id="slotTabs"></div>
+  <div class="readout">
+    <div id="pct">--<small>%</small></div>
+    <div id="vol">-- cl / -- ml</div>
+    <div id="bot"><b>--</b> bot.</div>
+  </div>
+  <div id="brandRow">
+    <button id="brandBtn">🔍 Marca</button>
+    <select id="brandSel" aria-label="Marca"></select>
+  </div>
+  <div class="actions">
+    <button id="autoBtn">AUTO</button>
+    <button id="saveBtn">GUARDAR</button>
+    <button id="listBtn">LISTA <span id="listCount">0</span></button>
+  </div>
+  <div class="hint">Toca o arrastra dentro de la guía para fijar el nivel a mano</div>
+</section>
+
+<div class="sheet" id="listSheet" hidden>
+  <div class="box">
+    <h2>Mediciones guardadas <button class="close" data-close="listSheet">✕</button></h2>
+    <div id="recList"></div>
+    <div class="btns">
+      <button class="danger" id="clearBtn">Borrar todo</button>
+      <button class="primary" id="csvBtn">Exportar CSV</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="setSheet" hidden>
+  <div class="box" style="overflow-y:auto">
+    <h2>Ajustes <button class="close" data-close="setSheet">✕</button></h2>
+    <div class="set">
+      <label>Altura de la guía <span id="guideVal"></span></label>
+      <input type="range" id="guideRange" min="0.55" max="1" step="0.01">
+      <p>Ajústala para que TAPA y BASE coincidan con la botella a la distancia que sueles medir.</p>
+    </div>
+    <div class="set">
+      <label>Exigencia de detección <span id="confVal"></span></label>
+      <input type="range" id="confRange" min="1.2" max="3.5" step="0.1">
+      <p>Más alta = solo acepta bordes muy claros (menos saltos, pero más “Buscando…”).</p>
+    </div>
+    <div class="set">
+      <label>Análisis cada <span id="intVal"></span></label>
+      <input type="range" id="intRange" min="100" max="600" step="50">
+    </div>
+    <div class="set check"><label for="autoShape">Aplicar forma según la marca</label><input type="checkbox" id="autoShape"></div>
+    <div class="set check"><label for="debugChk">Modo depuración (perfil del gradiente)</label><input type="checkbox" id="debugChk"></div>
+  </div>
+</div>
+
+<div id="start">
+  <h1>🍾 NivelBar</h1>
+  <p>Mide el nivel de las botellas con la cámara trasera. Encuadra la botella entre <b>TAPA</b> y <b>BASE</b>.</p>
+  <p id="startErr"></p>
+  <button id="startBtn">Activar cámara</button>
+</div>
+
+<div id="toast"></div>
+
+<!-- =====================================================================
+     WEB WORKER (análisis de imagen fuera del hilo principal)
+     Carga OpenCV.js; si falla, usa una implementación JS equivalente.
+     ===================================================================== -->
+<script id="workerSrc" type="javascript/worker">
+'use strict';
+var engine = null;
+
+self.onmessage = function (e) {
+  var m = e.data;
+  if (m.type === 'init') init(m.url);
+  else if (m.type === 'frame') {
+    var results = m.items.map(function (it) {
+      try { return analyze(it); }
+      catch (err) { return { i: it.i, y: 0, conf: 0, profile: null, err: String(err) }; }
+    });
+    self.postMessage({ type: 'result', results: results });
+  }
+};
+
+function init(url) {
+  var done = false, poll = null;
+  function finish(eng) {
+    if (done) return; done = true; engine = eng;
+    clearTimeout(to); if (poll) clearInterval(poll);
+    self.postMessage({ type: 'ready', engine: eng });
+  }
+  var to = setTimeout(function () { finish('js'); }, 30000);
+  try { importScripts(url); } catch (err) { finish('js'); return; }
+  try {
+    if (typeof cv === 'undefined') { finish('js'); return; }
+    if (cv instanceof Promise) {
+      cv.then(function (mod) { self.cv = mod; finish('opencv'); }, function () { finish('js'); });
+    } else if (cv.Mat) {
+      finish('opencv');
+    } else {
+      cv.onRuntimeInitialized = function () { finish('opencv'); };
+    }
+    poll = setInterval(function () { if (self.cv && self.cv.Mat && self.cv.Sobel) finish('opencv'); }, 250);
+  } catch (err) { finish('js'); }
+}
+
+/* ---------- Gradientes con OpenCV: HSV + gris, Gaussian, Sobel Y ---------- */
+function gradsCV(w, h, data) {
+  var src = cv.matFromImageData({ data: data, width: w, height: h });
+  var rgb = new cv.Mat(), hsv = new cv.Mat(), gray = new cv.Mat(), ch = new cv.MatVector();
+  var gS = new cv.Mat(), gV = new cv.Mat(), gG = new cv.Mat(), S = null, V = null;
+  try {
+    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+    cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    cv.split(hsv, ch);
+    S = ch.get(1); V = ch.get(2);
+    var k = new cv.Size(5, 5);
+    cv.GaussianBlur(S, S, k, 0, 0, cv.BORDER_DEFAULT);
+    cv.GaussianBlur(V, V, k, 0, 0, cv.BORDER_DEFAULT);
+    cv.GaussianBlur(gray, gray, k, 0, 0, cv.BORDER_DEFAULT);
+    cv.Sobel(S, gS, cv.CV_32F, 0, 1, 3, 1, 0, cv.BORDER_DEFAULT);
+    cv.Sobel(V, gV, cv.CV_32F, 0, 1, 3, 1, 0, cv.BORDER_DEFAULT);
+    cv.Sobel(gray, gG, cv.CV_32F, 0, 1, 3, 1, 0, cv.BORDER_DEFAULT);
+    return [Float32Array.from(gS.data32F), Float32Array.from(gV.data32F), Float32Array.from(gG.data32F)];
+  } finally {
+    [src, rgb, hsv, gray, gS, gV, gG, S, V].forEach(function (mt) { if (mt) mt.delete(); });
+    ch.delete();
+  }
+}
+
+/* ---------- Respaldo en JS puro (mismo algoritmo) ---------- */
+function gradsJS(w, h, d) {
+  var n = w * h, S = new Float32Array(n), V = new Float32Array(n), G = new Float32Array(n);
+  for (var p = 0, q = 0; p < n; p++, q += 4) {
+    var r = d[q], g = d[q + 1], b = d[q + 2];
+    var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    V[p] = mx; S[p] = mx === 0 ? 0 : (mx - mn) / mx * 255; G[p] = 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+  return [sobelY(blur(S, w, h), w, h), sobelY(blur(V, w, h), w, h), sobelY(blur(G, w, h), w, h)];
+}
+function blur(a, w, h) {
+  var k = [1, 4, 6, 4, 1], t = new Float32Array(a.length), o = new Float32Array(a.length), x, y, i, s;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    s = 0; for (i = -2; i <= 2; i++) { var xx = Math.min(w - 1, Math.max(0, x + i)); s += k[i + 2] * a[y * w + xx]; }
+    t[y * w + x] = s / 16;
+  }
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    s = 0; for (i = -2; i <= 2; i++) { var yy = Math.min(h - 1, Math.max(0, y + i)); s += k[i + 2] * t[yy * w + x]; }
+    o[y * w + x] = s / 16;
+  }
+  return o;
+}
+function sobelY(a, w, h) {
+  var o = new Float32Array(a.length);
+  for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+    var u = (y - 1) * w + x, dn = (y + 1) * w + x;
+    o[y * w + x] = (a[dn - 1] + 2 * a[dn] + a[dn + 1]) - (a[u - 1] + 2 * a[u] + a[u + 1]);
+  }
+  return o;
+}
+
+/* ---------- Perfil por filas: dónde está el cambio horizontal más fuerte ---------- */
+function analyze(it) {
+  var w = it.w, h = it.h, data = new Uint8ClampedArray(it.buf);
+  var g = engine === 'opencv' ? gradsCV(w, h, data) : gradsJS(w, h, data);
+  var x0 = Math.floor(w * 0.18), x1 = Math.ceil(w * 0.82), nc = Math.max(1, x1 - x0);
+  var wts = [0.4, 0.4, 0.2], means = [0, 0, 0], c, x, y;
+  for (c = 0; c < 3; c++) {
+    var s = 0, gc = g[c];
+    for (y = 2; y < h - 2; y++) for (x = x0; x < x1; x++) s += Math.abs(gc[y * w + x]);
+    means[c] = s / ((h - 4) * nc) + 1e-3;
+  }
+  var raw = new Float32Array(h);
+  for (y = 2; y < h - 2; y++) {
+    var acc = 0, cover = 0;
+    for (x = x0; x < x1; x++) {
+      var idx = y * w + x, v = 0, any = 0;
+      for (c = 0; c < 3; c++) {
+        var a = Math.abs(g[c][idx]) / means[c];
+        v += wts[c] * a; if (a > 2.5) any = 1;
+      }
+      acc += v; cover += any;
+    }
+    // la superficie del líquido cruza toda la botella -> premiamos filas con borde en casi todas las columnas
+    raw[y] = (acc / nc) * (0.35 + cover / nc);
+  }
+  var k = [1, 2, 3, 2, 1], sm = new Float32Array(h);
+  for (y = 0; y < h; y++) {
+    var t = 0, ws = 0;
+    for (var i = -2; i <= 2; i++) { var yy = y + i; if (yy >= 0 && yy < h) { t += k[i + 2] * raw[yy]; ws += k[i + 2]; } }
+    sm[y] = t / ws;
+  }
+  var ign = it.ignore || 0.1, y0 = Math.ceil(h * ign), y1 = Math.floor(h * (1 - ign));
+  var best = y0, bv = -1, win = [];
+  for (y = y0; y <= y1; y++) { win.push(sm[y]); if (sm[y] > bv) { bv = sm[y]; best = y; } }
+  win.sort(function (p, q) { return p - q; });
+  var med = win[Math.floor(win.length / 2)] || 1e-6;
+  var off = 0;
+  if (best > 0 && best < h - 1) {
+    var l = sm[best - 1], r2 = sm[best + 1], den = l - 2 * bv + r2;
+    if (den !== 0) off = Math.max(-0.5, Math.min(0.5, 0.5 * (l - r2) / den));
+  }
+  var prof = new Float32Array(h);
+  for (y = 0; y < h; y++) prof[y] = bv > 0 ? Math.min(1, sm[y] / bv) : 0;
+  return { i: it.i, y: (best + off) / h, conf: bv / (med + 1e-6), profile: prof };
+}
+</script>
+
+<!-- =====================================================================
+     APLICACIÓN
+     ===================================================================== -->
+<script>
+'use strict';
+
+/* ======================= CONFIGURACIÓN (ajustable) ======================= */
+const CONFIG = {
+  OPENCV_URL: 'https://docs.opencv.org/4.10.0/opencv.js',
+  TESSERACT_URL: 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+  PROC_H: 240,          // alto (px) al que se reescala la zona de la guía para analizar
+  IGNORE: 0.10,         // se ignora el 10% superior e inferior de la guía
+  HISTORY: 7,           // lecturas para la mediana temporal
+  EMA: 0.35,            // suavizado exponencial tras la mediana
+  // Modelo de botella: alturas relativas (0 = BASE, 1 = TAPA)
+  //  base: grosor del fondo de vidrio, bodyEnd: fin del cuerpo recto,
+  //  neckStart: inicio del cuello, neck: sección del cuello (relativa al cuerpo),
+  //  fill: altura a la que la botella llena contiene su volumen nominal.
+  SHAPES: {
+    recta:  { label: 'Recta',        base: 0.03, bodyEnd: 0.70, neckStart: 0.82, neck: 0.10, fill: 0.90 },
+    conica: { label: 'Cuello largo', base: 0.03, bodyEnd: 0.50, neckStart: 0.72, neck: 0.07, fill: 0.90 }
+  },
+  FORMATS: { 700: '70 cl', 1000: '1 L', 750: '75 cl' }
+};
+
+/* ======================= MARCAS HABITUALES EN ESPAÑA ======================= */
+// n: nombre, t: tipo, a: alias que puede leer el OCR, s: forma sugerida
+const BRANDS = [
+  // Ginebra
+  {n:'Larios',t:'Ginebra',a:['LARIOS'],s:'recta'},{n:'Beefeater',t:'Ginebra',a:['BEEFEATER'],s:'recta'},
+  {n:'Puerto de Indias',t:'Ginebra',a:['PUERTO DE INDIAS'],s:'recta'},{n:'Tanqueray',t:'Ginebra',a:['TANQUERAY'],s:'recta'},
+  {n:'Bombay Sapphire',t:'Ginebra',a:['BOMBAY','SAPPHIRE'],s:'recta'},{n:"Gordon's",t:'Ginebra',a:['GORDONS','GORDON'],s:'recta'},
+  {n:"Seagram's",t:'Ginebra',a:['SEAGRAMS','SEAGRAM'],s:'recta'},{n:"Hendrick's",t:'Ginebra',a:['HENDRICKS','HENDRICK'],s:'recta'},
+  {n:'Nordés',t:'Ginebra',a:['NORDES'],s:'recta'},{n:'Brockmans',t:'Ginebra',a:['BROCKMANS'],s:'recta'},
+  {n:'Gin Mare',t:'Ginebra',a:['GIN MARE'],s:'recta'},{n:"Master's",t:'Ginebra',a:['MASTERS'],s:'recta'},
+  {n:'Bulldog',t:'Ginebra',a:['BULLDOG'],s:'recta'},{n:"Martin Miller's",t:'Ginebra',a:['MARTIN MILLER'],s:'recta'},
+  {n:'Xoriguer',t:'Ginebra',a:['XORIGUER'],s:'recta'},{n:'Rives',t:'Ginebra',a:['RIVES'],s:'recta'},
+  {n:'Mombasa',t:'Ginebra',a:['MOMBASA'],s:'recta'},{n:'Citadelle',t:'Ginebra',a:['CITADELLE'],s:'recta'},
+  {n:'Monkey 47',t:'Ginebra',a:['MONKEY 47','MONKEY'],s:'recta'},{n:'Gin Eva',t:'Ginebra',a:['GIN EVA'],s:'recta'},
+  // Vodka
+  {n:'Absolut',t:'Vodka',a:['ABSOLUT'],s:'recta'},{n:'Smirnoff',t:'Vodka',a:['SMIRNOFF'],s:'recta'},
+  {n:'Eristoff',t:'Vodka',a:['ERISTOFF'],s:'recta'},{n:'Grey Goose',t:'Vodka',a:['GREY GOOSE'],s:'conica'},
+  {n:'Belvedere',t:'Vodka',a:['BELVEDERE'],s:'recta'},{n:'Stolichnaya',t:'Vodka',a:['STOLICHNAYA','STOLI'],s:'conica'},
+  {n:'Moskovskaya',t:'Vodka',a:['MOSKOVSKAYA'],s:'conica'},{n:'Ketel One',t:'Vodka',a:['KETEL ONE','KETEL'],s:'recta'},
+  {n:'Żubrówka',t:'Vodka',a:['ZUBROWKA'],s:'conica'},{n:'Wyborowa',t:'Vodka',a:['WYBOROWA'],s:'conica'},
+  // Ron
+  {n:'Bacardí',t:'Ron',a:['BACARDI'],s:'conica'},{n:'Brugal',t:'Ron',a:['BRUGAL'],s:'conica'},
+  {n:'Barceló',t:'Ron',a:['BARCELO'],s:'conica'},{n:'Havana Club',t:'Ron',a:['HAVANA CLUB','HAVANA'],s:'conica'},
+  {n:'Cacique',t:'Ron',a:['CACIQUE'],s:'conica'},{n:'Matusalem',t:'Ron',a:['MATUSALEM'],s:'conica'},
+  {n:'Legendario',t:'Ron',a:['LEGENDARIO'],s:'conica'},{n:'Captain Morgan',t:'Ron',a:['CAPTAIN MORGAN','MORGAN'],s:'conica'},
+  {n:'Diplomático',t:'Ron',a:['DIPLOMATICO'],s:'recta'},{n:'Santa Teresa',t:'Ron',a:['SANTA TERESA'],s:'conica'},
+  {n:'Zacapa',t:'Ron',a:['ZACAPA'],s:'recta'},{n:'Arehucas',t:'Ron',a:['AREHUCAS'],s:'conica'},
+  {n:'Pampero',t:'Ron',a:['PAMPERO'],s:'conica'},{n:'Kraken',t:'Ron',a:['KRAKEN'],s:'recta'},
+  {n:'Negrita',t:'Ron',a:['NEGRITA'],s:'conica'},
+  // Whisky
+  {n:'J&B',t:'Whisky',a:['J&B','JUSTERINI'],s:'recta'},{n:"Ballantine's",t:'Whisky',a:['BALLANTINES','BALLANTINE'],s:'recta'},
+  {n:'Johnnie Walker',t:'Whisky',a:['JOHNNIE WALKER','JOHNNIE','RED LABEL','BLACK LABEL'],s:'recta'},
+  {n:'Cutty Sark',t:'Whisky',a:['CUTTY SARK','CUTTY'],s:'recta'},{n:'DYC',t:'Whisky',a:['DYC'],s:'recta'},
+  {n:'Chivas Regal',t:'Whisky',a:['CHIVAS'],s:'recta'},{n:'Jameson',t:'Whisky',a:['JAMESON'],s:'conica'},
+  {n:"Jack Daniel's",t:'Whisky',a:['JACK DANIELS','DANIELS','OLD NO 7'],s:'recta'},{n:'Jim Beam',t:'Whisky',a:['JIM BEAM','BEAM'],s:'recta'},
+  {n:'Four Roses',t:'Whisky',a:['FOUR ROSES'],s:'recta'},{n:"Dewar's White Label",t:'Whisky',a:['DEWARS','WHITE LABEL'],s:'recta'},
+  {n:'The Famous Grouse',t:'Whisky',a:['FAMOUS GROUSE','GROUSE'],s:'recta'},{n:'Glenfiddich',t:'Whisky',a:['GLENFIDDICH'],s:'recta'},
+  {n:'Cardhu',t:'Whisky',a:['CARDHU'],s:'recta'},{n:'Passport',t:'Whisky',a:['PASSPORT'],s:'recta'},
+  {n:"William Lawson's",t:'Whisky',a:['LAWSONS','WILLIAM LAWSON'],s:'recta'},{n:'The Macallan',t:'Whisky',a:['MACALLAN'],s:'recta'},
+  {n:'Bushmills',t:'Whisky',a:['BUSHMILLS'],s:'recta'},{n:'Jägermeister',t:'Licor',a:['JAGERMEISTER','JAGER'],s:'recta'},
+  // Tequila / Mezcal
+  {n:'José Cuervo',t:'Tequila',a:['JOSE CUERVO','CUERVO'],s:'conica'},{n:'Olmeca',t:'Tequila',a:['OLMECA'],s:'recta'},
+  {n:'Sierra',t:'Tequila',a:['SIERRA TEQUILA'],s:'recta'},{n:'Patrón',t:'Tequila',a:['PATRON'],s:'recta'},
+  {n:'Don Julio',t:'Tequila',a:['DON JULIO'],s:'recta'},
+  // Brandy / Coñac
+  {n:'Veterano',t:'Brandy',a:['VETERANO'],s:'conica'},{n:'Soberano',t:'Brandy',a:['SOBERANO'],s:'conica'},
+  {n:'Torres 10',t:'Brandy',a:['TORRES'],s:'conica'},{n:'Magno',t:'Brandy',a:['MAGNO'],s:'conica'},
+  {n:'Carlos I',t:'Brandy',a:['CARLOS I','CARLOS PRIMERO'],s:'conica'},{n:'Terry Centenario',t:'Brandy',a:['TERRY','CENTENARIO'],s:'conica'},
+  {n:'Fundador',t:'Brandy',a:['FUNDADOR'],s:'conica'},{n:'Lepanto',t:'Brandy',a:['LEPANTO'],s:'conica'},
+  {n:'Osborne 103',t:'Brandy',a:['OSBORNE'],s:'conica'},{n:'Cardenal Mendoza',t:'Brandy',a:['CARDENAL MENDOZA','MENDOZA'],s:'conica'},
+  // Licores / vermut / aperitivos
+  {n:'Licor 43',t:'Licor',a:['LICOR 43','CUARENTA Y TRES','DIEGO ZAMORA'],s:'conica'},{n:'Baileys',t:'Licor',a:['BAILEYS'],s:'recta'},
+  {n:'Ruavieja',t:'Licor',a:['RUAVIEJA'],s:'conica'},{n:'Kahlúa',t:'Licor',a:['KAHLUA'],s:'recta'},
+  {n:'Cointreau',t:'Licor',a:['COINTREAU'],s:'recta'},{n:'Grand Marnier',t:'Licor',a:['GRAND MARNIER','MARNIER'],s:'recta'},
+  {n:'Disaronno',t:'Licor',a:['DISARONNO','AMARETTO'],s:'recta'},{n:'Frangelico',t:'Licor',a:['FRANGELICO'],s:'recta'},
+  {n:'Malibu',t:'Licor',a:['MALIBU'],s:'recta'},{n:'Tía María',t:'Licor',a:['TIA MARIA'],s:'recta'},
+  {n:'Pacharán Zoco',t:'Pacharán',a:['ZOCO'],s:'conica'},{n:'Pacharán Basarana',t:'Pacharán',a:['BASARANA'],s:'conica'},
+  {n:'Ponche Caballero',t:'Licor',a:['PONCHE CABALLERO','CABALLERO'],s:'recta'},{n:'Southern Comfort',t:'Licor',a:['SOUTHERN COMFORT'],s:'recta'},
+  {n:'Marie Brizard',t:'Licor',a:['MARIE BRIZARD','BRIZARD'],s:'conica'},{n:'Anís del Mono',t:'Anís',a:['ANIS DEL MONO','DEL MONO'],s:'recta'},
+  {n:'Chinchón',t:'Anís',a:['CHINCHON'],s:'recta'},{n:'Ricard',t:'Anís',a:['RICARD'],s:'recta'},
+  {n:'Aperol',t:'Aperitivo',a:['APEROL'],s:'recta'},{n:'Campari',t:'Aperitivo',a:['CAMPARI'],s:'recta'},
+  {n:'Martini',t:'Vermut',a:['MARTINI'],s:'conica'},{n:'Cinzano',t:'Vermut',a:['CINZANO'],s:'conica'},
+  {n:'Yzaguirre',t:'Vermut',a:['YZAGUIRRE'],s:'conica'},{n:'Hierbas Ibicencas',t:'Licor',a:['HIERBAS IBICENCAS','IBICENCAS'],s:'conica'},
+];
+const TYPE_WORDS = [
+  ['LONDON DRY','Ginebra'],['GINEBRA','Ginebra'],['GIN','Ginebra'],['VODKA','Vodka'],['WODKA','Vodka'],
+  ['RON','Ron'],['RUM','Ron'],['RHUM','Ron'],['WHISKY','Whisky'],['WHISKEY','Whisky'],['BOURBON','Whisky'],['SCOTCH','Whisky'],
+  ['TEQUILA','Tequila'],['MEZCAL','Mezcal'],['BRANDY','Brandy'],['COGNAC','Coñac'],['CONAC','Coñac'],
+  ['PACHARAN','Pacharán'],['ORUJO','Orujo'],['VERMOUTH','Vermut'],['VERMUT','Vermut'],['ANIS','Anís'],
+  ['LICOR','Licor'],['LIQUEUR','Licor'],['CREMA','Licor'],['CREAM','Licor']
+];
+
+/* ======================= ESTADO ======================= */
+const $ = (id) => document.getElementById(id);
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+const procCanvas = document.createElement('canvas');
+const pctx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+const settings = Object.assign(
+  { format: 700, shape: 'recta', nSlots: 1, guide: 0.92, minConf: 1.8, interval: 200, autoShape: true, debug: false },
+  load('nb_settings', {})
+);
+const state = {
+  slots: [], active: 0, engine: null, worker: null, busy: false, busySince: 0,
+  stream: null, track: null, torch: false, running: false, wakeLock: null, ocrBusy: false,
+  records: load('nb_records', []), dpr: 1
+};
+const makeSlot = () => ({ rect: null, level: null, manual: false, hist: [], conf: 0, profile: null, brand: null });
+
+function load(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* modo privado */ } }
+const saveSettings = () => store('nb_settings', settings);
+
+/* ======================= MODELO DE VOLUMEN ======================= */
+const TABLE_N = 500;
+function areaAt(sh, h) {
+  if (h < sh.base) return 0;
+  if (h <= sh.bodyEnd) return 1;
+  if (h >= sh.neckStart) return sh.neck;
+  const t = (h - sh.bodyEnd) / (sh.neckStart - sh.bodyEnd);
+  return sh.neck + (1 - sh.neck) * 0.5 * (1 + Math.cos(Math.PI * t));
+}
+const TABLES = {};
+for (const k in CONFIG.SHAPES) {
+  const sh = CONFIG.SHAPES[k], cum = new Float64Array(TABLE_N + 1);
+  for (let i = 1; i <= TABLE_N; i++) cum[i] = cum[i - 1] + areaAt(sh, (i - 0.5) / TABLE_N) / TABLE_N;
+  TABLES[k] = cum;
+}
+function cumAt(cum, h) {
+  h = Math.min(1, Math.max(0, h));
+  const x = h * TABLE_N, i = Math.floor(x), f = x - i;
+  return cum[i] + (cum[Math.min(i + 1, TABLE_N)] - cum[i]) * f;
+}
+/** nivel en altura (0..1 entre BASE y TAPA) -> fracción de volumen nominal (0..1) */
+function volumeFraction(level, shapeKey = settings.shape) {
+  const sh = CONFIG.SHAPES[shapeKey], cum = TABLES[shapeKey];
+  return Math.min(1, Math.max(0, cumAt(cum, level) / cumAt(cum, sh.fill)));
+}
+
+/* ======================= FORMATO NUMÉRICO ES ======================= */
+const nf0 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+const nf2 = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function measure(slot) {
+  if (!slot || slot.level == null) return null;
+  const frac = volumeFraction(slot.level);
+  const ml = frac * settings.format;
+  return { frac, pct: frac * 100, ml, cl: ml / 10, level: slot.level };
+}
+
+/* ======================= CÁMARA ======================= */
+async function startCamera() {
+  const err = $('startErr');
+  err.textContent = '';
+  if (!window.isSecureContext) {
+    err.textContent = 'La cámara solo funciona en HTTPS (o en localhost). Abre la app desde una dirección https://';
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    err.textContent = 'Este navegador no permite acceder a la cámara.';
+    return;
+  }
+  try {
+    stopCamera();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    state.stream = stream;
+    state.track = stream.getVideoTracks()[0];
+    video.srcObject = stream;
+    await video.play();
+    $('start').hidden = true;
+    state.running = true;
+    setupTrack();
+    requestWakeLock();
+    layout();
+  } catch (e) {
+    const msgs = {
+      NotAllowedError: 'Permiso de cámara denegado. Actívalo en los ajustes del navegador y vuelve a intentarlo.',
+      NotFoundError: 'No se ha encontrado ninguna cámara.',
+      NotReadableError: 'La cámara está siendo usada por otra app.',
+      OverconstrainedError: 'La cámara no admite la configuración pedida.'
+    };
+    err.textContent = msgs[e.name] || ('No se pudo abrir la cámara: ' + (e.message || e.name));
+    $('start').hidden = false;
+  }
+}
+function stopCamera() {
+  if (state.stream) state.stream.getTracks().forEach(t => t.stop());
+  state.stream = null; state.track = null; state.torch = false; state.running = false;
+  $('torchBtn').classList.remove('on');
+}
+function setupTrack() {
+  const t = state.track; if (!t) return;
+  let caps = {};
+  try { caps = t.getCapabilities ? t.getCapabilities() : {}; } catch (e) { /* no soportado */ }
+  // Si el navegador no informa de 'torch' dejamos el botón activo y lo intentamos igualmente.
+  $('torchBtn').disabled = false;
+  $('torchBtn').dataset.reported = ('torch' in caps) ? '1' : '0';
+  if (caps.focusMode && caps.focusMode.includes('continuous')) {
+    t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  }
+}
+async function toggleTorch() {
+  const t = state.track;
+  if (!t) return toast('Primero activa la cámara');
+  const want = !state.torch;
+  try {
+    await t.applyConstraints({ advanced: [{ torch: want }] });
+    const s = t.getSettings ? t.getSettings() : {};
+    if ('torch' in s && s.torch !== want) throw new Error('sin efecto');
+    state.torch = want;
+    $('torchBtn').classList.toggle('on', want);
+  } catch (e) {
+    toast('La linterna no está disponible en este dispositivo/navegador');
+  }
+}
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && !state.wakeLock) {
+      state.wakeLock = await navigator.wakeLock.request('screen');
+      state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
+    }
+  } catch (e) { /* opcional */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.running) {
+    requestWakeLock();
+    if (state.track && state.track.readyState === 'ended') startCamera();
+    if (video.paused) video.play().catch(() => {});
+  }
+});
+
+/* ======================= WORKER DE VISIÓN ======================= */
+function startWorker() {
+  try {
+    const src = $('workerSrc').textContent;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    w.onmessage = onWorkerMessage;
+    w.onerror = (e) => { console.error('Worker error', e); setStatus('Error en el motor de visión'); state.busy = false; };
+    w.postMessage({ type: 'init', url: CONFIG.OPENCV_URL });
+    state.worker = w;
+    setStatus('Cargando OpenCV.js…');
+  } catch (e) {
+    console.error(e);
+    setStatus('No se pudo iniciar el análisis (Worker no disponible)');
+  }
+}
+function onWorkerMessage(e) {
+  const m = e.data;
+  if (m.type === 'ready') {
+    state.engine = m.engine;
+    setStatus(m.engine === 'opencv' ? 'Visión: <b>OpenCV.js</b> · auto' : 'Visión: <b>JS (sin OpenCV)</b> · auto');
+    return;
+  }
+  if (m.type === 'result') {
+    state.busy = false;
+    for (const r of m.results) {
+      const s = state.slots[r.i];
+      if (!s || s.manual) continue;
+      if (r.err) console.warn('analyze:', r.err);
+      s.profile = r.profile; s.conf = r.conf;
+      if (r.conf >= settings.minConf) {
+        s.hist.push(1 - r.y);
+        if (s.hist.length > CONFIG.HISTORY) s.hist.shift();
+        const med = median(s.hist);
+        s.level = s.level == null ? med : s.level + CONFIG.EMA * (med - s.level);
+      }
+    }
+    updateReadout();
+  }
+}
+function median(a) { const b = a.slice().sort((x, y) => x - y), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; }
+
+/** Coordenadas de pantalla -> píxeles del vídeo (object-fit: cover) */
+function screenToVideo(r) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const cw = innerWidth, ch = innerHeight, sc = Math.max(cw / vw, ch / vh);
+  const ox = (cw - vw * sc) / 2, oy = (ch - vh * sc) / 2;
+  let x = (r.x - ox) / sc, y = (r.y - oy) / sc, w = r.w / sc, h = r.h / sc;
+  x = Math.max(0, x); y = Math.max(0, y); w = Math.min(vw - x, w); h = Math.min(vh - y, h);
+  return w > 4 && h > 4 ? { x, y, w, h } : null;
+}
+function grabROI(rect, outH) {
+  const v = screenToVideo(rect); if (!v) return null;
+  const ph = outH, pw = Math.max(16, Math.round(outH * v.w / v.h));
+  procCanvas.width = pw; procCanvas.height = ph;
+  pctx.drawImage(video, v.x, v.y, v.w, v.h, 0, 0, pw, ph);
+  const img = pctx.getImageData(0, 0, pw, ph);
+  return { w: pw, h: ph, buf: img.data.buffer };
+}
+
+let tickTimer = null;
+function tick() {
+  tickTimer = setTimeout(tick, settings.interval);
+  if (!state.running || !state.worker || !state.engine || document.hidden || video.readyState < 2) return;
+  if (state.busy) {
+    if (performance.now() - state.busySince > 3000) state.busy = false; // seguridad
+    return;
+  }
+  const items = [];
+  state.slots.forEach((s, i) => {
+    if (s.manual || !s.rect) return;
+    const roi = grabROI(s.rect, CONFIG.PROC_H);
+    if (roi) items.push({ i, w: roi.w, h: roi.h, buf: roi.buf, ignore: CONFIG.IGNORE });
+  });
+  if (!items.length) return;
+  state.busy = true; state.busySince = performance.now();
+  state.worker.postMessage({ type: 'frame', items }, items.map(it => it.buf));
+}
+
+/* ======================= DISEÑO DE LA GUÍA ======================= */
+function layout() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  state.dpr = dpr;
+  overlay.width = Math.round(innerWidth * dpr); overlay.height = Math.round(innerHeight * dpr);
+
+  const tb = $('topbar').getBoundingClientRect(), pn = $('panel').getBoundingClientRect();
+  const sideways = pn.top < 5 && pn.left > 0;  // panel lateral (horizontal)
+  const top = tb.bottom + 42, left = 10;
+  const right = sideways ? pn.left - 10 : innerWidth - 10;
+  const bottom = sideways ? innerHeight - 14 : pn.top - 14;
+  const availH = Math.max(80, bottom - top), availW = Math.max(60, right - left);
+
+  const n = settings.nSlots, gap = 16;
+  const H = availH * settings.guide;
+  const maxW = (availW - gap * (n - 1)) / n;
+  const W = Math.min(H * 0.38, maxW);
+  const totalW = W * n + gap * (n - 1);
+  const x0 = left + (availW - totalW) / 2, y0 = top + (availH - H) / 2;
+
+  while (state.slots.length < n) state.slots.push(makeSlot());
+  state.slots.length = n;
+  state.slots.forEach((s, i) => {
+    const r = { x: x0 + i * (W + gap), y: y0, w: W, h: H };
+    if (!s.rect || Math.abs(s.rect.h - r.h) > 1 || Math.abs(s.rect.x - r.x) > 1) { s.hist = []; }
+    s.rect = r;
+  });
+  if (state.active >= n) state.active = 0;
+  $('status').style.top = (tb.bottom + 2) + 'px';
+  if (sideways) $('status').style.left = (tb.width / 2) + 'px'; else $('status').style.left = '50%';
+  renderTabs();
+  updateReadout();
+}
+
+/* ======================= DIBUJO ======================= */
+function rrPath(c, r, rad) {
+  const { x, y, w, h } = r; rad = Math.min(rad, w / 2, h / 2);
+  c.moveTo(x + rad, y); c.lineTo(x + w - rad, y); c.quadraticCurveTo(x + w, y, x + w, y + rad);
+  c.lineTo(x + w, y + h - rad); c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  c.lineTo(x + rad, y + h); c.quadraticCurveTo(x, y + h, x, y + h - rad);
+  c.lineTo(x, y + rad); c.quadraticCurveTo(x, y, x + rad, y); c.closePath();
+}
+function pill(c, text, x, y, bg, fg, align = 'left') {
+  c.font = '700 12px system-ui,sans-serif';
+  const tw = c.measureText(text).width, pw = tw + 12, ph = 20;
+  const px = align === 'right' ? x - pw : (align === 'center' ? x - pw / 2 : x);
+  c.fillStyle = bg; c.beginPath(); rrPath(c, { x: px, y: y - ph / 2, w: pw, h: ph }, 10); c.fill();
+  c.fillStyle = fg; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillText(text, px + 6, y + 0.5);
+}
+function draw() {
+  requestAnimationFrame(draw);
+  const c = octx, dpr = state.dpr, W = innerWidth, H = innerHeight;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  if (!state.slots.length || !state.slots[0].rect) return;
+
+  // oscurecer fuera de las guías
+  c.fillStyle = 'rgba(0,0,0,0.42)';
+  c.beginPath(); c.rect(0, 0, W, H);
+  state.slots.forEach(s => rrPath(c, s.rect, 16));
+  c.fill('evenodd');
+
+  const multi = state.slots.length > 1;
+  state.slots.forEach((s, i) => {
+    const r = s.rect, active = i === state.active;
+    // zonas ignoradas (10% arriba/abajo)
+    c.fillStyle = 'rgba(255,255,255,0.06)';
+    c.fillRect(r.x, r.y, r.w, r.h * CONFIG.IGNORE);
+    c.fillRect(r.x, r.y + r.h * (1 - CONFIG.IGNORE), r.w, r.h * CONFIG.IGNORE);
+    // borde
+    c.lineWidth = active ? 2.5 : 1.5;
+    c.strokeStyle = active ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.5)';
+    c.beginPath(); rrPath(c, r, 16); c.stroke();
+    // TAPA / BASE
+    c.lineWidth = 2; c.strokeStyle = '#4dd0ff'; c.setLineDash([8, 6]);
+    c.beginPath(); c.moveTo(r.x - 8, r.y); c.lineTo(r.x + r.w + 8, r.y); c.stroke();
+    c.beginPath(); c.moveTo(r.x - 8, r.y + r.h); c.lineTo(r.x + r.w + 8, r.y + r.h); c.stroke();
+    c.setLineDash([]);
+    if (!multi || i === 0) {
+      pill(c, multi ? 'TAPA' : 'HOMBRO / TAPA', r.x + r.w / 2, r.y - 12, 'rgba(77,208,255,0.9)', '#001018', 'center');
+      pill(c, 'BASE', r.x + r.w / 2, r.y + r.h + 12, 'rgba(77,208,255,0.9)', '#001018', 'center');
+    }
+    // marca de llenado nominal (100%)
+    const sh = CONFIG.SHAPES[settings.shape];
+    const fy = r.y + r.h * (1 - sh.fill);
+    c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 1; c.setLineDash([3, 4]);
+    c.beginPath(); c.moveTo(r.x, fy); c.lineTo(r.x + r.w, fy); c.stroke(); c.setLineDash([]);
+    c.font = '600 10px system-ui'; c.fillStyle = 'rgba(255,255,255,0.6)'; c.textAlign = 'right'; c.textBaseline = 'bottom';
+    c.fillText('100%', r.x + r.w - 4, fy - 2);
+    // perfil de depuración
+    if (settings.debug && s.profile && !s.manual) {
+      const p = s.profile, n = p.length;
+      c.strokeStyle = 'rgba(255,0,200,0.9)'; c.lineWidth = 1.5; c.beginPath();
+      for (let k = 0; k < n; k++) {
+        const yy = r.y + (k / n) * r.h, xx = r.x + r.w - p[k] * r.w * 0.6;
+        k ? c.lineTo(xx, yy) : c.moveTo(xx, yy);
+      }
+      c.stroke();
+      c.font = '600 10px system-ui'; c.fillStyle = '#ff7ae0'; c.textAlign = 'left'; c.textBaseline = 'top';
+      c.fillText('conf ' + s.conf.toFixed(2), r.x + 4, r.y + 4);
+    }
+    // línea de nivel
+    if (s.level != null) {
+      const y = r.y + r.h * (1 - s.level), col = s.manual ? '#ff9f1a' : '#39ff14';
+      c.save(); c.shadowColor = col; c.shadowBlur = 14; c.strokeStyle = col; c.lineWidth = 4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(r.x - 12, y); c.lineTo(r.x + r.w + 12, y); c.stroke(); c.restore();
+      const m = measure(s), label = (multi ? 'B' + (i + 1) + ' ' : '') + nf0.format(m.pct) + '%';
+      const right = r.x + r.w + 14 + 70 < W;
+      pill(c, label, right ? r.x + r.w + 14 : r.x - 14, y, col, '#0b0d10', right ? 'left' : 'right');
+    } else if (!s.manual) {
+      c.font = '600 13px system-ui'; c.fillStyle = 'rgba(255,255,255,0.75)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(state.engine ? 'Buscando…' : 'Cargando…', r.x + r.w / 2, r.y + r.h / 2);
+    }
+  });
+}
+
+/* ======================= TÁCTIL (modo manual) ======================= */
+let dragSlot = -1;
+function slotAt(x, y) {
+  return state.slots.findIndex(s => s.rect &&
+    x >= s.rect.x - 24 && x <= s.rect.x + s.rect.w + 24 && y >= s.rect.y - 24 && y <= s.rect.y + s.rect.h + 24);
+}
+function setManualFromY(i, y) {
+  const s = state.slots[i], r = s.rect;
+  s.manual = true;
+  s.level = Math.min(1, Math.max(0, 1 - (y - r.y) / r.h));
+  updateReadout();
+}
+overlay.addEventListener('pointerdown', (e) => {
+  const i = slotAt(e.clientX, e.clientY);
+  if (i < 0) return;
+  e.preventDefault();
+  dragSlot = i; state.active = i;
+  try { overlay.setPointerCapture(e.pointerId); } catch (_) {}
+  setManualFromY(i, e.clientY);
+  renderTabs();
+});
+overlay.addEventListener('pointermove', (e) => { if (dragSlot >= 0) { e.preventDefault(); setManualFromY(dragSlot, e.clientY); } });
+const endDrag = () => { dragSlot = -1; };
+overlay.addEventListener('pointerup', endDrag);
+overlay.addEventListener('pointercancel', endDrag);
+
+/* ======================= UI ======================= */
+function setStatus(html) { $('status').innerHTML = html; }
+let toastT = null;
+function toast(msg, ms = 2200) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+function bindSeg(id, key, cast, after) {
+  const seg = $(id);
+  const sync = () => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', cast(b.dataset.v) === settings[key]));
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    settings[key] = cast(b.dataset.v); saveSettings(); sync(); after && after();
+  });
+  sync();
+  return sync;
+}
+const syncShape = bindSeg('shapeSeg', 'shape', String, updateReadout);
+bindSeg('formatSeg', 'format', Number, updateReadout);
+bindSeg('slotSeg', 'nSlots', Number, layout);
+
+function renderTabs() {
+  const box = $('slotTabs');
+  if (state.slots.length < 2) { box.innerHTML = ''; return; }
+  box.innerHTML = state.slots.map((s, i) => {
+    const m = measure(s);
+    return `<button data-i="${i}" class="${i === state.active ? 'on' : ''}">B${i + 1} · ${m ? nf0.format(m.pct) + '%' : '--'}</button>`;
+  }).join('');
+}
+$('slotTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.active = Number(b.dataset.i); renderTabs(); updateReadout();
+});
+
+let lastTabsUpdate = 0;
+function updateReadout() {
+  const s = state.slots[state.active], m = measure(s);
+  const pct = $('pct');
+  pct.classList.toggle('manual', !!(s && s.manual));
+  if (m) {
+    pct.innerHTML = nf0.format(m.pct) + '<small>%</small>';
+    $('vol').textContent = `${nf1.format(m.cl)} cl / ${nf0.format(m.ml)} ml`;
+    $('bot').innerHTML = `<b>${nf2.format(m.frac)}</b> bot. · ${CONFIG.FORMATS[settings.format]}`;
+  } else {
+    pct.innerHTML = '--<small>%</small>';
+    $('vol').textContent = '-- cl / -- ml';
+    $('bot').innerHTML = '<b>--</b> bot.';
+  }
+  const anyManual = state.slots.some(x => x.manual);
+  $('autoBtn').classList.toggle('manual', anyManual);
+  $('autoBtn').textContent = anyManual ? 'AUTO ↺' : 'AUTO';
+  syncBrandSel();
+  const now = performance.now();
+  if (state.slots.length > 1 && now - lastTabsUpdate > 300) { lastTabsUpdate = now; renderTabs(); }
+}
+
+$('autoBtn').addEventListener('click', () => {
+  state.slots.forEach(s => { s.manual = false; s.hist = []; s.level = null; });
+  updateReadout(); toast('Detección automática activada');
+});
+$('torchBtn').addEventListener('click', toggleTorch);
+$('startBtn').addEventListener('click', startCamera);
+
+/* ---------- Selector de marca ---------- */
+(function buildBrandSel() {
+  const sel = $('brandSel'), groups = {};
+  BRANDS.forEach((b, i) => { (groups[b.t] = groups[b.t] || []).push(`<option value="${i}">${b.n}</option>`); });
+  sel.innerHTML = '<option value="">— Marca sin identificar —</option>' +
+    Object.keys(groups).map(t => `<optgroup label="${t}">${groups[t].join('')}</optgroup>`).join('') +
+    '<optgroup label="Solo tipo">' + [...new Set(TYPE_WORDS.map(x => x[1]))].map(t => `<option value="t:${t}">${t} (marca desconocida)</option>`).join('') + '</optgroup>';
+})();
+function syncBrandSel() {
+  const s = state.slots[state.active], sel = $('brandSel');
+  let v = '';
+  if (s && s.brand) v = s.brand.idx != null ? String(s.brand.idx) : 't:' + s.brand.type;
+  if (sel.value !== v) sel.value = v;
+}
+$('brandSel').addEventListener('change', (e) => {
+  const s = state.slots[state.active]; if (!s) return;
+  const v = e.target.value;
+  if (!v) s.brand = null;
+  else if (v.startsWith('t:')) s.brand = { name: '', type: v.slice(2), idx: null, source: 'manual' };
+  else { const b = BRANDS[+v]; s.brand = { name: b.n, type: b.t, idx: +v, source: 'manual' }; applyBrandShape(b); }
+});
+function applyBrandShape(b) {
+  if (settings.autoShape && b && b.s && b.s !== settings.shape) {
+    settings.shape = b.s; saveSettings(); syncShape(); updateReadout();
+    toast(`Forma: ${CONFIG.SHAPES[b.s].label} (según ${b.n})`);
+  }
+}
+
+/* ======================= OCR DE MARCA ======================= */
+let ocrWorkerP = null;
+function loadScript(url) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = url; s.async = true;
+    s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar ' + url));
+    document.head.appendChild(s);
+  });
+}
+function getOCR() {
+  if (!ocrWorkerP) {
+    ocrWorkerP = (async () => {
+      if (!window.Tesseract) await loadScript(CONFIG.TESSERACT_URL);
+      return Tesseract.createWorker('eng');
+    })();
+    ocrWorkerP.catch(() => { ocrWorkerP = null; });
+  }
+  return ocrWorkerP;
+}
+function grabForOCR(rect, invert) {
+  // zona algo más ancha que la guía para pillar etiquetas anchas
+  const wide = { x: rect.x - rect.w * 0.25, y: rect.y + rect.h * 0.15, w: rect.w * 1.5, h: rect.h * 0.75 };
+  const v = screenToVideo(wide); if (!v) return null;
+  const sc = Math.min(1, 1400 / v.h), w = Math.round(v.w * sc), h = Math.round(v.h * sc);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(video, v.x, v.y, v.w, v.h, 0, 0, w, h);
+  const img = x.getImageData(0, 0, w, h), d = img.data;
+  let mn = 255, mx = 0;
+  for (let i = 0; i < d.length; i += 4) { const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; d[i] = g; if (g < mn) mn = g; if (g > mx) mx = g; }
+  const k = 255 / Math.max(1, mx - mn);
+  for (let i = 0; i < d.length; i += 4) { let g = (d[i] - mn) * k; if (invert) g = 255 - g; d[i] = d[i + 1] = d[i + 2] = g; }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+const norm = (s) => s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9& ]+/g, ' ').replace(/\s+/g, ' ').trim();
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function matchBrand(text) {
+  const t = norm(text), compact = t.replace(/[ &]/g, '');
+  const toks = t.split(' ').filter(x => x.length >= 2), grams = [];
+  for (let i = 0; i < toks.length; i++) for (let k = 1; k <= 3 && i + k <= toks.length; k++) grams.push(toks.slice(i, i + k).join('').replace(/&/g, ''));
+  let best = null;
+  BRANDS.forEach((b, idx) => {
+    for (const a of b.a) {
+      const A = a.replace(/[ &]/g, '');
+      let score = 0;
+      if (A.length < 4) { if (new RegExp('(^| )' + escRe(a) + '( |$)').test(t)) score = 0.95; }
+      else if (compact.includes(A)) score = 1;
+      else {
+        const allowed = A.length >= 9 ? 2 : (A.length >= 5 ? 1 : 0);
+        for (const g of grams) {
+          if (Math.abs(g.length - A.length) > allowed) continue;
+          const d = lev(g, A);
+          if (d <= allowed) score = Math.max(score, 1 - d / A.length);
+        }
+      }
+      if (score > (best ? best.score : 0)) best = { b, idx, score };
+    }
+  });
+  return best && best.score >= 0.75 ? best : null;
+}
+function matchType(text) {
+  const t = ' ' + norm(text) + ' ';
+  for (const [w, type] of TYPE_WORDS) if (t.includes(' ' + w + ' ')) return type;
+  return null;
+}
+async function identifyBrand() {
+  if (state.ocrBusy) return;
+  const s = state.slots[state.active];
+  if (!s || !s.rect || video.readyState < 2) return toast('Activa la cámara primero');
+  const btn = $('brandBtn');
+  state.ocrBusy = true; btn.disabled = true; btn.textContent = '⏳ Leyendo…';
+  try {
+    if (!ocrWorkerP) toast('Descargando lector de etiquetas (solo la 1ª vez)…', 3500);
+    const w = await getOCR();
+    let text = '', m = null;
+    for (const inv of [false, true]) {
+      const c = grabForOCR(s.rect, inv); if (!c) break;
+      const { data } = await w.recognize(c);
+      text += ' ' + (data.text || '');
+      m = matchBrand(text); if (m) break;
+    }
+    if (m) {
+      s.brand = { name: m.b.n, type: m.b.t, idx: m.idx, source: 'ocr' };
+      toast(`✅ ${m.b.n} · ${m.b.t}`);
+      applyBrandShape(m.b);
+    } else {
+      const type = matchType(text);
+      if (type) { s.brand = { name: '', type, idx: null, source: 'ocr' }; toast(`Tipo detectado: ${type}. Marca no reconocida, elígela en la lista.`, 3200); }
+      else toast('No se ha podido leer la etiqueta. Acerca la botella, enciende la linterna o elige la marca a mano.', 3800);
+    }
+    console.log('[OCR]', text.trim());
+    syncBrandSel();
+  } catch (e) {
+    console.error(e);
+    toast('No se pudo cargar el lector de etiquetas (¿sin conexión?)', 3200);
+  } finally {
+    state.ocrBusy = false; btn.disabled = false; btn.textContent = '🔍 Marca';
+  }
+}
+$('brandBtn').addEventListener('click', identifyBrand);
+
+/* ======================= MEDICIONES GUARDADAS ======================= */
+function saveMeasurement() {
+  const i = state.active, s = state.slots[i], m = measure(s);
+  if (!m) return toast('Aún no hay nivel. Espera la línea verde o toca la guía.');
+  state.records.unshift({
+    ts: Date.now(), slot: i + 1,
+    brand: s.brand ? s.brand.name : '', type: s.brand ? s.brand.type : '',
+    format: settings.format, shape: settings.shape,
+    level: +(m.level * 100).toFixed(1), pct: +m.pct.toFixed(1), ml: Math.round(m.ml), bot: +m.frac.toFixed(2),
+    mode: s.manual ? 'manual' : 'auto'
+  });
+  store('nb_records', state.records);
+  renderList();
+  if (navigator.vibrate) navigator.vibrate(30);
+  toast(`Guardado: ${nf0.format(m.pct)}% · ${nf0.format(m.ml)} ml`);
+}
+function renderList() {
+  $('listCount').textContent = state.records.length;
+  const box = $('recList');
+  if (!state.records.length) { box.innerHTML = '<div class="empty">Todavía no hay mediciones.</div>'; return; }
+  box.innerHTML = state.records.map((r, k) => {
+    const d = new Date(r.ts);
+    const name = r.brand || r.type || 'Botella';
+    return `<div class="rec">
+      <div><b>${esc(name)}</b>${r.brand && r.type ? ' · ' + esc(r.type) : ''}
+        <div class="t">${d.toLocaleDateString('es-ES')} ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} · ${CONFIG.FORMATS[r.format] || r.format + ' ml'} · ${CONFIG.SHAPES[r.shape] ? CONFIG.SHAPES[r.shape].label : r.shape} · ${r.mode}</div></div>
+      <div class="v">${nf0.format(r.pct)}%<div class="t">${nf0.format(r.ml)} ml · ${nf2.format(r.bot)} bot.</div></div>
+      <button class="del" data-k="${k}" aria-label="Borrar">✕</button></div>`;
+  }).join('');
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+$('recList').addEventListener('click', (e) => {
+  const b = e.target.closest('.del'); if (!b) return;
+  state.records.splice(+b.dataset.k, 1); store('nb_records', state.records); renderList();
+});
+function exportCSV() {
+  if (!state.records.length) return toast('No hay mediciones que exportar');
+  const dec = (n, d) => Number(n).toFixed(d).replace('.', ',');
+  const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
+  const head = ['Fecha', 'Hora', 'Botella', 'Marca', 'Tipo', 'Formato (ml)', 'Forma', 'Nivel altura (%)', 'Volumen (%)', 'Volumen (ml)', 'Volumen (cl)', 'Botellas', 'Modo'];
+  const rows = state.records.slice().reverse().map(r => {
+    const d = new Date(r.ts);
+    return [d.toLocaleDateString('es-ES'), d.toLocaleTimeString('es-ES'), r.slot, q(r.brand), q(r.type), r.format,
+      q(CONFIG.SHAPES[r.shape] ? CONFIG.SHAPES[r.shape].label : r.shape), dec(r.level, 1), dec(r.pct, 1), r.ml, dec(r.ml / 10, 1), dec(r.bot, 2), r.mode].join(';');
+  });
+  const csv = '﻿' + head.join(';') + '\r\n' + rows.join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const name = `mediciones_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.csv`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('CSV exportado');
+}
+$('saveBtn').addEventListener('click', saveMeasurement);
+$('listBtn').addEventListener('click', () => { renderList(); $('listSheet').hidden = false; });
+$('csvBtn').addEventListener('click', exportCSV);
+$('clearBtn').addEventListener('click', () => {
+  if (!state.records.length) return;
+  if (confirm('¿Borrar todas las mediciones guardadas?')) { state.records = []; store('nb_records', state.records); renderList(); }
+});
+
+/* ======================= AJUSTES ======================= */
+function bindRange(id, key, fmt, after) {
+  const el = $(id), out = $(id.replace('Range', 'Val'));
+  el.value = settings[key]; out.textContent = fmt(settings[key]);
+  el.addEventListener('input', () => { settings[key] = Number(el.value); out.textContent = fmt(settings[key]); saveSettings(); after && after(); });
+}
+bindRange('guideRange', 'guide', v => Math.round(v * 100) + '%', layout);
+bindRange('confRange', 'minConf', v => v.toFixed(1));
+bindRange('intRange', 'interval', v => v + ' ms');
+$('autoShape').checked = settings.autoShape;
+$('autoShape').addEventListener('change', e => { settings.autoShape = e.target.checked; saveSettings(); });
+$('debugChk').checked = settings.debug;
+$('debugChk').addEventListener('change', e => { settings.debug = e.target.checked; saveSettings(); });
+$('setBtn').addEventListener('click', () => { $('setSheet').hidden = false; });
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { $(b.dataset.close).hidden = true; }));
+document.querySelectorAll('.sheet').forEach(sh => sh.addEventListener('click', e => { if (e.target === sh) sh.hidden = true; }));
+
+/* ======================= ARRANQUE ======================= */
+let resizeT = null;
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(layout, 120); });
+window.addEventListener('orientationchange', () => setTimeout(layout, 300));
+video.addEventListener('loadedmetadata', layout);
+
+layout();
+renderList();
+startWorker();
+tick();
+requestAnimationFrame(draw);
+startCamera(); // pide permiso al abrir; si el navegador exige un gesto, queda el botón "Activar cámara"
+</script>
+</body>
+</html>
